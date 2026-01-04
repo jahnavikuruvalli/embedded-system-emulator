@@ -1,13 +1,13 @@
 # Embedded System Emulator
 
-A software-based emulator for bare-metal embedded firmware, designed to run
-microcontroller-style firmware **without physical hardware**.
+A deterministic software emulator for bare-metal embedded firmware,
+designed to run microcontroller-style firmware **without physical hardware**.
 
-This project simulates core embedded peripherals (GPIO, timers, clock)
-and provides a deterministic execution environment for testing,
-debugging, and reasoning about firmware behavior.
+This project simulates a minimal embedded system (clock, GPIO, timers, scheduler)
+and provides an explicit, inspectable execution model for testing, debugging,
+and reasoning about firmware behavior.
 
-The emulator is not a cycle-accurate hardware model.
+This is **not** a cycle-accurate hardware model.
 It is a **firmware validation and systems reasoning tool**.
 
 ---
@@ -26,15 +26,14 @@ This workflow is slow, hardware-dependent, and poorly suited for:
 
 This project exists to answer a simple question:
 
-> *Can we run real, bare-metal-style firmware logic unchanged,
-> without a microcontroller, and still reason about correctness?*
+> **Can we run real, bare-metal-style firmware logic unchanged, without a microcontroller, and still reason about correctness?**
 
 ---
 
 ## Design Goals
 
-- Run embedded firmware logic **without modification**
-- Deterministic execution (no hidden timing)
+- Run embedded firmware logic without modification
+- Deterministic execution (no hidden timing or sleeps)
 - Explicit modeling of time, GPIO, and interrupts
 - No Arduino-style abstractions
 - Clear separation between:
@@ -63,26 +62,28 @@ this project is the wrong tool.
 
 The emulator models a minimal embedded system consisting of:
 
-- **Clock**
-  - global monotonic time source
-  - fixed tick resolution
+### Clock
+- global monotonic time source
+- explicit, fixed tick advancement
 
-- **GPIO**
-  - configurable input/output pins
-  - explicit state transitions
-  - observable pin history
+### GPIO
+- configurable input/output pins
+- explicit state transitions
+- observable pin state
 
-- **Timers**
-  - periodic and one-shot timers
-  - callback-based interrupt simulation
+### Timers
+- periodic timers
+- callback-based interrupt simulation
+- context-aware handlers
 
-- **Event Loop**
-  - deterministic execution
-  - no blocking delays
-  - firmware progresses only through events
+### Scheduler
+- deterministic event loop
+- explicit time advancement
+- no blocking delays
+- firmware progresses only through events
 
-Interrupts are modeled as scheduled callbacks.
-There is no preemption; all execution is explicit and inspectable.
+Interrupts are modeled as **scheduled callbacks**.
+There is **no preemption**; all execution is explicit and inspectable.
 
 ---
 
@@ -101,7 +102,10 @@ The intent is that firmware written for:
 - bare-metal environments
 - cooperative schedulers
 
-can be **compiled and executed inside the emulator with minimal or no changes**.
+can be compiled and executed inside the emulator
+with **minimal or no changes**.
+
+Firmware is **unaware it is being simulated**.
 
 ---
 
@@ -110,46 +114,47 @@ can be **compiled and executed inside the emulator with minimal or no changes**.
 ```
 
 embedded-system-emulator/
-├── sim/
-│   ├── clock.zig        # global time source
-│   ├── gpio.zig         # GPIO pin model
-│   ├── timer.zig        # timer + interrupt model
-│   ├── scheduler.zig   # event loop
-│   └── sim.zig          # simulator entry point
-├── firmware/
-│   └── led_timer/
-│       ├── main.zig     # example firmware (unchanged logic)
-│       └── firmware.zig
-├── docs/
-│   └── design.md        # design rationale and invariants
+├── src/
+│   ├── main.zig            # simulator entry point
+│   ├── sim.zig             # simulator public API
+│   ├── firmware.zig        # firmware public API
+│   ├── sim/
+│   │   ├── clock.zig       # global time source
+│   │   ├── gpio.zig        # GPIO pin model
+│   │   ├── timer.zig       # timer + interrupt model
+│   │   └── scheduler.zig  # deterministic event loop
+│   └── firmware/
+│       ├── firmware.zig    # firmware context definition
+│       └── led_timer.zig   # example firmware module
+├── build.zig
+├── build.zig.zon
 └── README.md
 
 ```
 
 The `sim/` directory contains **all simulation logic**.
-The `firmware/` directory contains firmware that is unaware it is being simulated.
+The `firmware/` directory contains firmware modules that are
+**unaware they are being simulated**.
 
 ---
 
 ## Example: LED Timer Firmware
 
 The included example firmware:
-- configures a GPIO pin
 - registers a periodic timer
-- toggles the pin every fixed interval
+- toggles a GPIO pin on each timer interrupt
 
 This is functionally identical to firmware that would run on
 a real microcontroller using a hardware timer interrupt.
 
-The simulator logs GPIO transitions, allowing verification
-without hardware.
+The simulator logs GPIO state transitions,
+allowing verification without hardware.
 
 ---
 
 ## Determinism and Correctness
 
 The emulator guarantees:
-
 - deterministic execution order
 - deterministic timing
 - reproducible runs
@@ -167,11 +172,10 @@ This makes it suitable for:
 ## Planned Extensions (Explicitly Out of Scope for v1)
 
 These features are intentionally deferred:
-
 - UART simulation
 - I²C / SPI buses
 - fault injection
-- jitter and clock drift
+- clock jitter and drift
 - visualization
 - multi-node simulation
 
